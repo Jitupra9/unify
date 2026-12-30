@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Unify",
+    "slug": "unify-mobile",
+    "version": "0.1.0",
+    "orientation": "default",
+    "scheme": "unify",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#030712"
+      }
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}

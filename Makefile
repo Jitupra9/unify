@@ -1,21 +1,31 @@
-.PHONY: help install install-frontend install-backend dev dev-frontend dev-backend build build-frontend lint lint-frontend migrate makemigrations test test-frontend test-backend clean
+.PHONY: help install install-frontend install-web install-mobile install-backend dev dev-frontend dev-web dev-mobile dev-backend build build-frontend build-web lint lint-frontend lint-web lint-mobile migrate makemigrations test test-frontend test-backend clean
 
 .DEFAULT_GOAL := help
 
-FRONTEND_DIR := frontend
+WEB_DIR := frontend/web
+MOBILE_DIR := frontend/mobile
 BACKEND_DIR := backend
 
 help: ## Show available make commands
 	@echo "Unify - Available Make Targets:"
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
-install: install-frontend install-backend ## Install frontend and backend dependencies
+install: install-frontend install-backend ## Install web, mobile, and backend dependencies
 
-install-frontend: ## Install frontend dependencies
-	@if [ -f $(FRONTEND_DIR)/package.json ]; then \
-		cd $(FRONTEND_DIR) && npm install; \
+install-frontend: install-web install-mobile ## Install web and mobile dependencies
+
+install-web: ## Install web frontend dependencies
+	@if [ -f $(WEB_DIR)/package.json ]; then \
+		cd $(WEB_DIR) && npm install; \
 	else \
-		echo "No $(FRONTEND_DIR)/package.json found."; \
+		echo "No $(WEB_DIR)/package.json found."; \
+	fi
+
+install-mobile: ## Install mobile/tablet frontend dependencies
+	@if [ -f $(MOBILE_DIR)/package.json ]; then \
+		cd $(MOBILE_DIR) && npm install; \
+	else \
+		echo "No $(MOBILE_DIR)/package.json found."; \
 	fi
 
 install-backend: ## Install backend dependencies
@@ -29,11 +39,16 @@ install-backend: ## Install backend dependencies
 		echo "Backend not initialized yet in $(BACKEND_DIR)/."; \
 	fi
 
-dev: ## Run frontend and backend dev servers together
-	@$(MAKE) -j2 dev-frontend dev-backend
+dev: ## Run web frontend and backend dev servers together
+	@$(MAKE) -j2 dev-web dev-backend
 
-dev-frontend: ## Start frontend development server
-	cd $(FRONTEND_DIR) && npm run dev
+dev-frontend: dev-web ## Alias for dev-web
+
+dev-web: ## Start Next.js web development server
+	cd $(WEB_DIR) && npm run dev
+
+dev-mobile: ## Start Expo mobile/tablet development server
+	cd $(MOBILE_DIR) && npm run dev
 
 dev-backend: ## Start backend development server
 	@if [ -f $(BACKEND_DIR)/manage.py ]; then \
@@ -48,15 +63,22 @@ dev-backend: ## Start backend development server
 		echo "Backend not initialized yet in $(BACKEND_DIR)/."; \
 	fi
 
-build: build-frontend ## Build the project
+build: build-web ## Build the project
 
-build-frontend: ## Build frontend for production
-	cd $(FRONTEND_DIR) && npm run build
+build-frontend: build-web ## Alias for build-web
 
-lint: lint-frontend ## Run linters
+build-web: ## Build Next.js web frontend for production
+	cd $(WEB_DIR) && npm run build
 
-lint-frontend: ## Run frontend linter
-	cd $(FRONTEND_DIR) && npm run lint
+lint: lint-web ## Run linters
+
+lint-frontend: lint-web ## Alias for lint-web
+
+lint-web: ## Run web frontend linter
+	cd $(WEB_DIR) && npm run lint
+
+lint-mobile: ## Run mobile frontend linter
+	cd $(MOBILE_DIR) && npm run lint
 
 migrate: ## Run database migrations
 	@if [ -f $(BACKEND_DIR)/manage.py ]; then \
@@ -78,11 +100,11 @@ makemigrations: ## Create new database migrations (Django)
 
 test: test-frontend test-backend ## Run all tests
 
-test-frontend: ## Run frontend tests
-	@if grep -q '"test"' $(FRONTEND_DIR)/package.json 2>/dev/null; then \
-		cd $(FRONTEND_DIR) && npm test; \
+test-frontend: ## Run web frontend tests
+	@if grep -q '"test"' $(WEB_DIR)/package.json 2>/dev/null; then \
+		cd $(WEB_DIR) && npm test; \
 	else \
-		echo "No test script configured in $(FRONTEND_DIR)/package.json."; \
+		echo "No test script configured in $(WEB_DIR)/package.json."; \
 	fi
 
 test-backend: ## Run backend tests
@@ -95,5 +117,5 @@ test-backend: ## Run backend tests
 	fi
 
 clean: ## Remove build artifacts and caches
-	rm -rf $(FRONTEND_DIR)/.next $(BACKEND_DIR)/__pycache__
+	rm -rf $(WEB_DIR)/.next $(MOBILE_DIR)/.expo $(BACKEND_DIR)/__pycache__
 	find $(BACKEND_DIR) -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
