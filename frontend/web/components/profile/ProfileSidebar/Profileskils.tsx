@@ -1,5 +1,6 @@
-import React, { memo, useState } from "react";
+import React, { memo, useEffect, useState } from "react";
 import { Award, Flag, Plus, X, Loader } from "lucide-react";
+import { api, getAccessToken } from "@/lib/api";
 
 // Demo user data (you can replace this with actual user data)
 const DEMO_USER = {
@@ -15,21 +16,22 @@ const DEMO_USER = {
 };
 
 function ProfileSkills() {
-  const [skills, setSkills] = useState(DEMO_USER.Skills);
+  const [skills, setSkills] = useState<string[]>([]);
   const [newSkill, setNewSkill] = useState("");
-  const [loading, setLoading] = useState({
+  const [loading, setLoading] = useState<{ add: boolean; remove: string | null }>({
     add: false,
     remove: null,
   });
   const [showSkillInput, setShowSkillInput] = useState(false);
 
+  useEffect(() => {
+    if (!getAccessToken()) return;
+    api.get("/users/me/profile").then((r) => setSkills(r.data?.skills || [])).catch(() => {});
+  }, []);
+
   const addSkills = async () => {
     if (!newSkill.trim()) return;
-
     setLoading({ ...loading, add: true });
-
-    // Simulate API delay
-    await new Promise((resolve) => setTimeout(resolve, 800));
 
     const skillsToAdd = newSkill
       .split(",")
@@ -38,10 +40,10 @@ function ProfileSkills() {
 
     if (skillsToAdd.length > 0) {
       const updatedSkills = [...skills, ...skillsToAdd];
-      setSkills(updatedSkills);
-      toast.success(`Added ${skillsToAdd.length} skill(s) successfully!`);
-    } else {
-      toast.error("Skills already exist or invalid input");
+      try {
+        const { data } = await api.put("/users/me/skills", { skills: updatedSkills });
+        setSkills(data.skills || updatedSkills);
+      } catch {}
     }
 
     setNewSkill("");
@@ -51,13 +53,12 @@ function ProfileSkills() {
 
   const removeSkill = async (skillToRemove: any) => {
     setLoading({ ...loading, remove: skillToRemove });
-
-    // Simulate API delay
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
     const updatedSkills = skills.filter((skill) => skill !== skillToRemove);
-    setSkills(updatedSkills);
-    toast.success(`Removed "${skillToRemove}" successfully!`);
+    try {
+      const { data } = await api.put("/users/me/skills", { skills: updatedSkills });
+      setSkills(data.skills || updatedSkills);
+    } catch {}
+    setLoading({ ...loading, remove: null });
 
     setLoading({ ...loading, remove: null });
   };

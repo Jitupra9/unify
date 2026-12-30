@@ -1,121 +1,184 @@
-.PHONY: help install install-frontend install-web install-mobile install-backend dev dev-frontend dev-web dev-mobile dev-backend build build-frontend build-web lint lint-frontend lint-web lint-mobile migrate makemigrations test test-frontend test-backend clean
+# Unify — Root developer commands. Each target shells into the existing workspace commands;
+# nothing here reimplements install, lint, test, or migrate logic.
+#
+#   make help
+#   make install / install-frontend / install-web / install-mobile / install-backend
+#   make infra-up / infra-down          (compose Postgres + Redis only; volumes kept on down)
+#   make docker-up / docker-down        (full stack: Postgres + Redis + FastAPI + Next.js)
+#   make dev / dev-web / dev-mobile / dev-backend
+#   make lint / lint-web / lint-mobile / lint-backend
+#   make test / test-backend / test-web / test-mobile
+#   make build-web / migrate / makemigrations / migrate-down / migrate-history / seed / check
+#   make clean
+#
+# Ports: Backend :8000, Web :3000, Postgres :5432, Redis :6379.
 
 .DEFAULT_GOAL := help
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
 
-WEB_DIR := frontend/web
-MOBILE_DIR := frontend/mobile
-BACKEND_DIR := backend
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+WEB := $(ROOT)/frontend/web
+MOBILE := $(ROOT)/frontend/mobile
+BACKEND := $(ROOT)/backend
+COMPOSE := docker compose -f $(ROOT)/docker-compose.yml
 
-help: ## Show available make commands
-	@echo "Unify - Available Make Targets:"
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+VENV := $(BACKEND)/.venv
+PYTHON := $(if $(wildcard $(VENV)/bin/python3),$(VENV)/bin/python3,python3)
+PIP := $(if $(wildcard $(VENV)/bin/pip),$(VENV)/bin/pip,pip)
+UVICORN := $(if $(wildcard $(VENV)/bin/uvicorn),$(VENV)/bin/uvicorn,uvicorn)
+ALEMBIC := $(if $(wildcard $(VENV)/bin/alembic),$(VENV)/bin/alembic,alembic)
+PYTEST := $(if $(wildcard $(VENV)/bin/pytest),$(VENV)/bin/pytest,pytest)
 
-install: install-frontend install-backend ## Install web, mobile, and backend dependencies
+.PHONY: help install install-frontend install-web install-mobile install-backend \
+	infra-up infra-down docker-up docker-down docker-build docker-logs \
+	dev dev-frontend dev-web dev-mobile dev-backend \
+	lint lint-frontend lint-web lint-mobile lint-backend \
+	test test-frontend test-web test-mobile test-backend \
+	build build-frontend build-web \
+	migrate makemigrations migrate-down migrate-history seed check clean
 
-install-frontend: install-web install-mobile ## Install web and mobile dependencies
+help:
+	@printf '%s\n' \
+		'Unify — developer commands' \
+		'' \
+		'  make install              Install web, mobile, and backend dependencies' \
+		'  make install-frontend     npm install in frontend/web and frontend/mobile' \
+		'  make install-web          npm install in frontend/web' \
+		'  make install-mobile       npm install in frontend/mobile' \
+		'  make install-backend      Create backend/.venv and install requirements.txt' \
+		'  make infra-up             Start local Postgres 16 + Redis 7 (docker-compose.yml)' \
+		'  make infra-down           Stop Postgres + Redis containers; volumes stay' \
+		'  make docker-up            Start full stack (Postgres, Redis, FastAPI, Next.js)' \
+		'  make docker-down          Stop all Docker Compose services; volumes stay' \
+		'  make docker-build         Rebuild Docker Compose images' \
+		'  make docker-logs          Tail Docker Compose logs (all services)' \
+		'  make dev                  Run Next.js web (:3000) and FastAPI backend (:8000) together' \
+		'  make dev-web              Start Next.js web dev server (port 3000)' \
+		'  make dev-mobile           Start Expo mobile & tablet dev server' \
+		'  make dev-backend          Start FastAPI uvicorn server with reload (port 8000)' \
+		'  make lint                 Run web, mobile, and backend checks (all run, even if one fails)' \
+		'  make lint-web             ESLint in frontend/web' \
+		'  make lint-mobile          Expo lint in frontend/mobile' \
+		'  make lint-backend         Python syntax/compile check across backend/app' \
+		'  make test                 Run backend pytest + web + mobile checks (all run, even if one fails)' \
+		'  make test-backend         Run FastAPI pytest suite (backend/tests)' \
+		'  make test-web             Typecheck and production-build frontend/web' \
+		'  make test-mobile          TypeScript check in frontend/mobile' \
+		'  make build-web            Next.js production build' \
+		'  make migrate              Apply Alembic migrations (alembic upgrade head)' \
+		'  make makemigrations       Create new Alembic migration (usage: make makemigrations m="msg")' \
+		'  make migrate-down         Rollback last Alembic migration by 1 revision' \
+		'  make migrate-history      Show Alembic migration history' \
+		'  make seed                 Seed initial demo users, posts, articles, opinions, and polls' \
+		'  make check                Verify FastAPI app import and Alembic migration state' \
+		'  make clean                Remove build artifacts, .next, .expo, and __pycache__'
 
-install-web: ## Install web frontend dependencies
-	@if [ -f $(WEB_DIR)/package.json ]; then \
-		cd $(WEB_DIR) && npm install; \
-	else \
-		echo "No $(WEB_DIR)/package.json found."; \
-	fi
+install: install-frontend install-backend
 
-install-mobile: ## Install mobile/tablet frontend dependencies
-	@if [ -f $(MOBILE_DIR)/package.json ]; then \
-		cd $(MOBILE_DIR) && npm install; \
-	else \
-		echo "No $(MOBILE_DIR)/package.json found."; \
-	fi
+install-frontend: install-web install-mobile
 
-install-backend: ## Install backend dependencies
-	@if [ -f $(BACKEND_DIR)/requirements.txt ]; then \
-		cd $(BACKEND_DIR) && pip install -r requirements.txt; \
-	elif [ -f $(BACKEND_DIR)/pyproject.toml ]; then \
-		cd $(BACKEND_DIR) && pip install -e .; \
-	elif [ -f $(BACKEND_DIR)/package.json ]; then \
-		cd $(BACKEND_DIR) && npm install; \
-	else \
-		echo "Backend not initialized yet in $(BACKEND_DIR)/."; \
-	fi
+install-web:
+	cd "$(WEB)" && npm install --no-fund
 
-dev: ## Run web frontend and backend dev servers together
-	@$(MAKE) -j2 dev-web dev-backend
+install-mobile:
+	cd "$(MOBILE)" && npm install --no-fund
 
-dev-frontend: dev-web ## Alias for dev-web
+install-backend:
+	@if [[ ! -x "$(VENV)/bin/python3" ]]; then python3 -m venv "$(VENV)"; fi
+	"$(PIP)" install --upgrade pip
+	"$(PIP)" install -r "$(BACKEND)/requirements.txt"
 
-dev-web: ## Start Next.js web development server
-	cd $(WEB_DIR) && npm run dev
+# PostgreSQL and Redis only. Volumes are preserved on down.
+infra-up:
+	$(COMPOSE) up -d --wait postgres redis
+	@echo "Postgres: 127.0.0.1:5432  Redis: 127.0.0.1:6379"
+	@echo "Match backend/.env DATABASE_URL and REDIS_URL to those ports."
 
-dev-mobile: ## Start Expo mobile/tablet development server
-	cd $(MOBILE_DIR) && npm run dev
+infra-down:
+	$(COMPOSE) stop postgres redis
 
-dev-backend: ## Start backend development server
-	@if [ -f $(BACKEND_DIR)/manage.py ]; then \
-		cd $(BACKEND_DIR) && python3 manage.py runserver; \
-	elif [ -f $(BACKEND_DIR)/main.py ]; then \
-		cd $(BACKEND_DIR) && uvicorn main:app --reload; \
-	elif [ -f $(BACKEND_DIR)/app/main.py ]; then \
-		cd $(BACKEND_DIR) && uvicorn app.main:app --reload; \
-	elif [ -f $(BACKEND_DIR)/package.json ]; then \
-		cd $(BACKEND_DIR) && npm run dev; \
-	else \
-		echo "Backend not initialized yet in $(BACKEND_DIR)/."; \
-	fi
+docker-up:
+	$(COMPOSE) up -d --build
 
-build: build-web ## Build the project
+docker-down:
+	$(COMPOSE) down
 
-build-frontend: build-web ## Alias for build-web
+docker-build:
+	$(COMPOSE) build
 
-build-web: ## Build Next.js web frontend for production
-	cd $(WEB_DIR) && npm run build
+docker-logs:
+	$(COMPOSE) logs -f
 
-lint: lint-web ## Run linters
+dev:
+	@$(MAKE) --no-print-directory -j2 dev-web dev-backend
 
-lint-frontend: lint-web ## Alias for lint-web
+dev-frontend: dev-web
 
-lint-web: ## Run web frontend linter
-	cd $(WEB_DIR) && npm run lint
+dev-web:
+	cd "$(WEB)" && npm run dev
 
-lint-mobile: ## Run mobile frontend linter
-	cd $(MOBILE_DIR) && npm run lint
+dev-mobile:
+	cd "$(MOBILE)" && npm run dev
 
-migrate: ## Run database migrations
-	@if [ -f $(BACKEND_DIR)/manage.py ]; then \
-		cd $(BACKEND_DIR) && python3 manage.py migrate; \
-	elif [ -f $(BACKEND_DIR)/alembic.ini ]; then \
-		cd $(BACKEND_DIR) && alembic upgrade head; \
-	elif [ -f $(BACKEND_DIR)/prisma/schema.prisma ]; then \
-		cd $(BACKEND_DIR) && npx prisma migrate dev; \
-	else \
-		echo "No migration tool found in $(BACKEND_DIR)/."; \
-	fi
+dev-backend:
+	cd "$(BACKEND)" && "$(UVICORN)" app.main:app --reload --host 0.0.0.0 --port 8000
 
-makemigrations: ## Create new database migrations (Django)
-	@if [ -f $(BACKEND_DIR)/manage.py ]; then \
-		cd $(BACKEND_DIR) && python3 manage.py makemigrations; \
-	else \
-		echo "No $(BACKEND_DIR)/manage.py found."; \
-	fi
+# Each target runs even when another fails (-k), so one failure never hides another.
+lint:
+	@$(MAKE) --no-print-directory -k lint-web lint-mobile lint-backend
 
-test: test-frontend test-backend ## Run all tests
+lint-frontend: lint-web
 
-test-frontend: ## Run web frontend tests
-	@if grep -q '"test"' $(WEB_DIR)/package.json 2>/dev/null; then \
-		cd $(WEB_DIR) && npm test; \
-	else \
-		echo "No test script configured in $(WEB_DIR)/package.json."; \
-	fi
+lint-web:
+	cd "$(WEB)" && npm run lint
 
-test-backend: ## Run backend tests
-	@if [ -f $(BACKEND_DIR)/manage.py ]; then \
-		cd $(BACKEND_DIR) && python3 manage.py test; \
-	elif [ -d $(BACKEND_DIR)/tests ]; then \
-		cd $(BACKEND_DIR) && pytest; \
-	else \
-		echo "No backend tests found in $(BACKEND_DIR)/."; \
-	fi
+lint-mobile:
+	cd "$(MOBILE)" && npm run lint
 
-clean: ## Remove build artifacts and caches
-	rm -rf $(WEB_DIR)/.next $(MOBILE_DIR)/.expo $(BACKEND_DIR)/__pycache__
-	find $(BACKEND_DIR) -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+lint-backend:
+	cd "$(BACKEND)" && "$(PYTHON)" -m compileall -q app tests
+
+test:
+	@$(MAKE) --no-print-directory -k test-backend test-web test-mobile
+
+test-frontend: test-web
+
+test-backend:
+	cd "$(BACKEND)" && "$(PYTEST)" -v
+
+test-web:
+	cd "$(WEB)" && npx tsc --noEmit && npm run build
+
+test-mobile:
+	cd "$(MOBILE)" && npx tsc --noEmit
+
+build: build-web
+
+build-frontend: build-web
+
+build-web:
+	cd "$(WEB)" && npm run build
+
+migrate:
+	cd "$(BACKEND)" && "$(ALEMBIC)" upgrade head
+
+makemigrations:
+	cd "$(BACKEND)" && "$(ALEMBIC)" revision --autogenerate -m "$(or $(m),auto_migration)"
+
+migrate-down:
+	cd "$(BACKEND)" && "$(ALEMBIC)" downgrade -1
+
+migrate-history:
+	cd "$(BACKEND)" && "$(ALEMBIC)" history --verbose
+
+seed:
+	cd "$(BACKEND)" && "$(PYTHON)" -c "from app.core.database import SessionLocal, Base, engine; from app.services.seed import seed_database; Base.metadata.create_all(bind=engine); db = SessionLocal(); seed_database(db); db.close(); print('Seed complete.')"
+
+check:
+	cd "$(BACKEND)" && "$(PYTHON)" -m compileall -q app
+	cd "$(BACKEND)" && "$(ALEMBIC)" heads
+
+clean:
+	rm -rf "$(WEB)/.next" "$(MOBILE)/.expo" "$(BACKEND)/test_uploads" "$(BACKEND)"/*.db
+	find "$(BACKEND)" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true

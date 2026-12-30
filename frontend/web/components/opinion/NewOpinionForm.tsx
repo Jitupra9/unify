@@ -1,6 +1,37 @@
-import React from "react";
+import React, { useState } from "react";
+import { api } from "@/lib/api";
 
-function NewOpinionForm({ setShowForm, categories }: any) {
+function NewOpinionForm({ setShowForm, categories, onCreated }: any) {
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [tagsInput, setTagsInput] = useState("");
+  const [category, setCategory] = useState("tech");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const tags = tagsInput
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 5);
+      const { data } = await api.post("/opinions", {
+        title,
+        body,
+        tags,
+        category: category || "tech",
+      });
+      onCreated?.(data);
+      setShowForm(false);
+    } catch (err) {
+      console.error("Failed to create opinion:", err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div>
       <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -16,11 +47,13 @@ function NewOpinionForm({ setShowForm, categories }: any) {
               </button>
             </div>
 
-            <form className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Title</label>
                 <input
                   type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="What's your opinion about?"
                   required
@@ -33,6 +66,8 @@ function NewOpinionForm({ setShowForm, categories }: any) {
                 </label>
                 <textarea
                   rows={6}
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Express your thoughts in detail..."
                   required
@@ -45,6 +80,8 @@ function NewOpinionForm({ setShowForm, categories }: any) {
                 </label>
                 <input
                   type="text"
+                  value={tagsInput}
+                  onChange={(e) => setTagsInput(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   placeholder="Add relevant tags separated by commas"
                 />
@@ -55,15 +92,16 @@ function NewOpinionForm({ setShowForm, categories }: any) {
                   Category
                 </label>
                 <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  defaultValue=""
                 >
                   <option value="">Select a category</option>
                   {categories
                     .filter((c: any) => c.id !== "all")
-                    .map((category: any) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}
+                    .map((cat: any) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
                       </option>
                     ))}
                 </select>
@@ -79,9 +117,10 @@ function NewOpinionForm({ setShowForm, categories }: any) {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-linear-to-r from-blue-600 to-purple-600 text-white rounded-lg hover:from-blue-700 hover:to-purple-700 transition-colors"
+                  disabled={submitting}
+                  className="px-4 py-2 bg-linear-to-r from-blue-600 to-purple-600 text-white rounded-lg hover:from-blue-700 hover:to-purple-700 transition-colors disabled:opacity-50"
                 >
-                  Publish Opinion
+                  {submitting ? "Publishing..." : "Publish Opinion"}
                 </button>
               </div>
             </form>

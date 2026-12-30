@@ -1,12 +1,11 @@
 "use client";
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import NewUpload from "@/components/shared/NewUpload";
-// import people from "../../assets/images/people.jpg";
-// import sports from "../../assets/images/sports.jpg";
 import Image from "next/image";
 import Shared from "@/components/shared/Share";
 import Filter from "@/components/article/Filter";
-// import Grid from "../../component/Layout/card/Grid";
+import { api, resolveMediaUrl } from "@/lib/api";
+import { WebEmptyState, WebSkeletonList } from "@/components/shared/StateViews";
 import {
   Bookmark,
   Share2,
@@ -21,17 +20,50 @@ function Article() {
   const [UploadType, setUploadType] = useState("article");
   const [filterActive, setfilterActive] = useState(false);
   const [UploadActive, setUploadActive] = useState(false);
-  const [Shaerd, setShared] = useState(null);
+  const [Shaerd, setShared] = useState<number | null>(null);
+  const [articles, setArticles] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filters, setFilters] = useState<any>({ category: "all", date: "all", sort: "newest", search: "" });
+
+  const fetchArticles = async (activeFilters = filters) => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (activeFilters.category && activeFilters.category !== "all") params.set("category", activeFilters.category);
+      if (activeFilters.date && activeFilters.date !== "all") params.set("date", activeFilters.date);
+      if (activeFilters.sort) params.set("sort", activeFilters.sort);
+      if (activeFilters.search) params.set("search", activeFilters.search);
+      const { data } = await api.get(`/articles?${params.toString()}`);
+      setArticles(data || []);
+    } catch {
+      setArticles([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchArticles(filters);
+  }, []);
+
   const handleShare = (e: any, i: any) => {
     e.preventDefault();
     setShared(i === Shaerd ? null : i);
+  };
+  const handleToggleSave = async (e: any, articleId: number) => {
+    e.preventDefault();
+    try {
+      const { data } = await api.post("/saved/toggle", { target_type: "article", target_id: articleId });
+      setArticles((prev) => prev.map((a) => (a.id === articleId ? { ...a, is_saved: data.saved } : a)));
+    } catch {}
   };
   const OpenFilter = (e: any) => {
     e.preventDefault();
     setfilterActive(!filterActive);
   };
-  const handleFilterChange = (filters: any) => {
-    console.log("Filters changed:", filters);
+  const handleFilterChange = (nextFilters: any) => {
+    setFilters(nextFilters);
+    fetchArticles(nextFilters);
   };
   return (
     <div className=" relative min-h-[88vh] lg:min-h-[85vh] dark:text-gray-400">
@@ -155,34 +187,41 @@ function Article() {
               </button>
             </div>
             <div className="hidden md:flex items-center space-x-1 text-sm text-gray-600 dark:text-gray-400">
-              <span>12 Published</span>
+              <span>{articles.length} Published</span>
               <span>•</span>
-              <span>3 Drafts</span>
+              <span>Live</span>
             </div>
           </div>
         </div>
         {filterActive && <Filter onFilterChange={handleFilterChange} />}
+        {loading ? (
+          <WebSkeletonList count={8} variant="grid" />
+        ) : articles.length === 0 ? (
+          <WebEmptyState
+            title="No articles found"
+            description="There are no published articles matching your filters yet."
+          />
+        ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-          {[...Array(12)].map((_, i) => (
-            // <Grid />
+          {articles.map((article, i) => (
             <Link
-              href={`/ArticleDetails?id=${i}`}
-              key={i}
+              href={`/ArticleDetails?id=${article.id}`}
+              key={article.id}
               className=" relative group overflow-hidden rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300 bg-white dark:bg-gray-800 dark:border-gray-700"
             >
               <div className="relative h-48 overflow-hidden">
-                <Image
-                  src={"/asa.jpg"}
-                  alt="Article thumbnail"
+                <img
+                  src={resolveMediaUrl(article.thumbnail_url) || "https://images.unsplash.com/photo-1677442136019-21780ecad995?w=800"}
+                  alt={article.title}
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-                  width={400}
-                  height={300}
-                  priority={i < 4}
                 />
                 <div className="absolute inset-0 bg-linear-to-t from-black/60 to-transparent"></div>
                 <div className="absolute top-3 right-3 flex gap-2">
-                  <button className="p-2 bg-white/80 dark:bg-gray-800/80 rounded-full hover:bg-white dark:hover:bg-gray-700 transition-colors">
-                    <Bookmark className="w-4 h-4 text-gray-700 dark:text-gray-300" />
+                  <button
+                    onClick={(e) => handleToggleSave(e, article.id)}
+                    className="p-2 bg-white/80 dark:bg-gray-800/80 rounded-full hover:bg-white dark:hover:bg-gray-700 transition-colors"
+                  >
+                    <Bookmark className={`w-4 h-4 ${article.is_saved ? "text-blue-600 fill-blue-600" : "text-gray-700 dark:text-gray-300"}`} />
                   </button>
                   <button
                     onClick={(e) => {
@@ -195,50 +234,45 @@ function Article() {
                 </div>
 
                 <span className="absolute bottom-3 left-3 px-3 py-1 bg-blue-600 text-white text-xs font-medium rounded-full">
-                  {["Business", "Sports", "Tech", "Health"][i % 4]}
+                  {article.category}
                 </span>
               </div>
               <div className="p-4">
                 <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 mb-2">
                   <div className="flex items-center gap-1">
-                    <Image
-                       src={"/asa.jpg"}
-                      alt="Author"
-                      className="w-5 h-5 rounded-full object-cover"
-                      width={20}
-                      height={20}
-                    />
-                    <span>Helena Thomton</span>
+                    <div className="w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold">
+                      {(article.author || "A")[0]}
+                    </div>
+                    <span>{article.author}</span>
                   </div>
                   <span>•</span>
-                  <span>1 min ago</span>
+                  <span>{article.time_ago}</span>
                 </div>
 
                 <h3 className="font-bold text-gray-800 dark:text-white mb-2 line-clamp-2">
-                  Before New York Auto Show, Cars Take Their Own Star Turns
+                  {article.title}
                 </h3>
 
                 <p className="text-sm text-gray-600 dark:text-gray-300 mb-4 line-clamp-2">
-                  The latest automotive innovations are making waves before they
-                  even hit the showroom floor at this year's event.
+                  {article.excerpt}
                 </p>
                 <div className="flex justify-between items-center pt-2 border-t border-gray-100 dark:border-gray-700">
                   <div className="flex gap-3 text-xs text-gray-500 dark:text-gray-400">
                     <span className="flex items-center gap-1">
                       <Eye className="w-3 h-3" />
-                      {Math.floor(Math.random() * 50) + 10}k
+                      {article.views}
                     </span>
                     <span className="flex items-center gap-1">
                       <MessageSquare className="w-3 h-3" />
-                      {Math.floor(Math.random() * 20) + 5}
+                      {article.comments}
                     </span>
                     <span className="flex items-center gap-1">
                       <Heart className="w-3 h-3" />
-                      {Math.floor(Math.random() * 100) + 20}
+                      {article.likes}
                     </span>
                   </div>
                   <span className="text-xs flex items-center gap-1 text-gray-500 dark:text-gray-400">
-                    <Clock className="w-3 h-3" />5 min read
+                    <Clock className="w-3 h-3" />{article.read_time}
                   </span>
                 </div>
               </div>
@@ -250,6 +284,7 @@ function Article() {
             </Link>
           ))}
         </div>
+        )}
         <div className="flex justify-center mt-10">
           <button className="px-6 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-full text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">
             Load More Articles
@@ -259,7 +294,11 @@ function Article() {
       {UploadActive && (
         <div className="w-full h-full z-20 bg-gray-100 dark:bg-black dark:bg-opacity-50 bg-opacity-50 flex  justify-center absolute top-0  rounded-2xl">
           <div className=" w-max h-max bg-white dark:bg-gray-800 sm:p-2 rounded-2xl">
-            <NewUpload type={UploadType} setUploadActive={setUploadActive} />
+            <NewUpload
+              type={UploadType}
+              setUploadActive={setUploadActive}
+              onCreated={(newArt) => setArticles((prev) => [newArt, ...prev])}
+            />
           </div>
         </div>
       )}

@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { api, getAccessToken } from "@/lib/api";
 import {
   BellRing,
   UserPlus,
@@ -10,75 +11,37 @@ import {
 } from "lucide-react";
 
 function Notification() {
-  const [notifications, setNotifications] = useState([
-    {
-      id: 1,
-      type: "follow",
-      user: "Jane Cooper",
-      avatar: "https://randomuser.me/api/portraits/women/44.jpg",
-      time: "2 min ago",
-      read: false,
-    },
-    {
-      id: 2,
-      type: "request_accepted",
-      user: "John Smith",
-      avatar: "https://randomuser.me/api/portraits/men/32.jpg",
-      time: "1 hour ago",
-      read: false,
-    },
-    {
-      id: 3,
-      type: "like",
-      user: "Alex Morgan",
-      avatar: "https://randomuser.me/api/portraits/men/75.jpg",
-      post: "My weekend adventure",
-      time: "3 hours ago",
-      read: true,
-    },
-    {
-      id: 4,
-      type: "comment",
-      user: "Sarah Wilson",
-      avatar: "https://randomuser.me/api/portraits/women/63.jpg",
-      post: "Summer vacation pics",
-      comment: "Looks amazing! Where is this?",
-      time: "5 hours ago",
-      read: true,
-    },
-    {
-      id: 5,
-      type: "post_updated",
-      content: "Your post has been updated successfully",
-      time: "1 day ago",
-      read: true,
-    },
-    {
-      id: 6,
-      type: "share",
-      user: "Mike Taylor",
-      avatar: "https://randomuser.me/api/portraits/men/22.jpg",
-      post: "Check out this recipe",
-      time: "2 days ago",
-      read: true,
-    },
-  ]);
+  const [notifications, setNotifications] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!getAccessToken()) return;
+    api
+      .get("/notifications")
+      .then((res) => setNotifications(res.data || []))
+      .catch(() => {});
+  }, []);
 
   const [isOpen, setIsOpen] = useState(false);
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const markAsRead = (id: any) => {
+  const markAsRead = async (id: any) => {
     setNotifications(
       notifications.map((notification) =>
         notification.id === id ? { ...notification, read: true } : notification
       )
     );
+    try {
+      await api.post(`/notifications/${id}/read`);
+    } catch {}
   };
 
-  const markAllAsRead = () => {
+  const markAllAsRead = async () => {
     setNotifications(
       notifications.map((notification) => ({ ...notification, read: true }))
     );
+    try {
+      await api.post("/notifications/read-all");
+    } catch {}
   };
 
   const getNotificationIcon = (type: any) => {

@@ -12,6 +12,8 @@ import {
   Send,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { api, setAuthSession } from "@/lib/api";
 
 // Define types
 type LiveMessage = {
@@ -47,8 +49,10 @@ type ChatBubbleProps = {
 };
 
 export default function CompactSocialLogin() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [liveMessages, setLiveMessages] = useState<LiveMessage[]>([]);
@@ -140,15 +144,27 @@ export default function CompactSocialLogin() {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
-    
+    setErrorMsg("");
+
     const form = e.currentTarget;
     form.classList.add("animate-form-submit");
-    
-    setTimeout(() => {
-      console.log("Login attempt:", { email, password });
+
+    try {
+      const res = await api.post("/auth/login", {
+        email,
+        password,
+        remember_me: rememberMe,
+      });
+      setAuthSession(res.data);
+      router.push("/");
+    } catch (err: any) {
+      setErrorMsg(
+        err?.response?.data?.detail || "Invalid email or password"
+      );
+    } finally {
       setIsLoading(false);
       form.classList.remove("animate-form-submit");
-    }, 1500);
+    }
   };
 
   const socialFeatures: SocialFeature[] = [
@@ -394,6 +410,11 @@ export default function CompactSocialLogin() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4 animate-form-in">
+                {errorMsg && (
+                  <div className="p-2.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
+                    {errorMsg}
+                  </div>
+                )}
                 <div className="animate-field-in" style={{ animationDelay: '0.3s' }}>
                   <label className="text-sm font-medium text-gray-700 mb-1 flex items-center gap-2">
                     <Mail className="w-4 h-4" />

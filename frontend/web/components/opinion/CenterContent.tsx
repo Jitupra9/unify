@@ -14,6 +14,7 @@ import {
   Eye,
   MoreHorizontal,
 } from "lucide-react";
+import { WebSkeletonList } from "@/components/shared/StateViews";
 function CenterContent({
   setShowForm,
   setActiveFilter,
@@ -22,6 +23,7 @@ function CenterContent({
   viewMode,
   setViewMode,
   filteredOpinions,
+  loading,
   setSelectedOpinion,
   activeFilter,
   getBadge,
@@ -149,7 +151,9 @@ function CenterContent({
       </div>
 
       <div className="space-y-4">
-        {filteredOpinions.length > 0 ? (
+        {loading ? (
+          <WebSkeletonList count={3} />
+        ) : filteredOpinions.length > 0 ? (
           filteredOpinions.map((opinion: any) => (
             <div
               key={opinion.id}

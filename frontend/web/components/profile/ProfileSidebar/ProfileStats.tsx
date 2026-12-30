@@ -1,4 +1,5 @@
-import React, { useState, memo } from "react";
+import React, { useEffect, useState, memo } from "react";
+import { api, getAccessToken } from "@/lib/api";
 import {
   BarChart2,
   ChevronDown,
@@ -25,20 +26,23 @@ interface StatItem {
 
 const ProfileStats: React.FC = memo(() => {
   const [showAll, setShowAll] = useState<boolean>(false);
+  const [stats, setStats] = useState({
+    articles: 0,
+    followers: 0,
+    following: 0,
+    views: 0,
+    posts: 0,
+    videos: 0,
+    opinions: 0,
+    likes: 0,
+    comments: 0,
+    engagements: 0,
+  });
 
-  // Demo stats data
-  const stats = {
-    articles: 24,
-    followers: 15234,
-    following: 891,
-    views: 125680,
-    posts: 47,
-    videos: 18,
-    opinions: 32,
-    likes: 4560,
-    comments: 892,
-    engagements: 12450,
-  };
+  useEffect(() => {
+    if (!getAccessToken()) return;
+    api.get("/users/me/stats").then((r) => setStats(r.data)).catch(() => {});
+  }, []);
 
   const primaryStats: StatItem[] = [
     {

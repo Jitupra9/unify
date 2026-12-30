@@ -13,9 +13,12 @@ import {
   Tag,
 } from "lucide-react";
 
+import { api } from "@/lib/api";
+
 interface NewUploadProps {
   type: string;
   setUploadActive: (active: boolean) => void;
+  onCreated?: (item: any) => void;
 }
 
 interface UploadData {
@@ -48,7 +51,9 @@ function NewUpload(props: NewUploadProps) {
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [currentUploadPhase, setCurrentUploadPhase] = useState<string>("");
 
-  const handleArticle = () => {};
+  const handleArticle = () => {
+    props.setUploadActive(false);
+  };
 
   const handleChange = (
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
@@ -87,12 +92,46 @@ function NewUpload(props: NewUploadProps) {
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsUploading(true);
-    setUploadProgress(0);
-    setCurrentUploadPhase("cloudinary");
+    setUploadProgress(25);
+    setCurrentUploadPhase("uploading");
 
     try {
-      // Upload logic here
-      console.log("Uploading:", UploadData);
+      let uploadedUrl: string | undefined;
+      if (UploadData.fileUrl instanceof File) {
+        const form = new FormData();
+        form.append("file", UploadData.fileUrl);
+        const upRes = await api.post("/uploads", form, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+        uploadedUrl = upRes.data.url;
+      } else if (typeof UploadData.fileUrl === "string" && UploadData.fileUrl) {
+        uploadedUrl = UploadData.fileUrl;
+      }
+
+      setUploadProgress(70);
+      setCurrentUploadPhase("publishing");
+
+      const finalCategory =
+        UploadData.category === "other"
+          ? UploadData.customCategory || "General"
+          : UploadData.category || "Tech";
+
+      const res = await api.post("/articles", {
+        title: UploadData.title,
+        sub_heading: UploadData.subHeading,
+        content: UploadData.description,
+        category: finalCategory,
+        tags: UploadData.tags,
+        file_url: uploadedUrl,
+        thumbnail_url: uploadedUrl,
+      });
+
+      setUploadProgress(100);
+      setIsPublished(true);
+      props.onCreated?.(res.data);
+      setTimeout(() => {
+        props.setUploadActive(false);
+      }, 600);
     } catch (error) {
       console.error("Upload failed:", error);
     } finally {

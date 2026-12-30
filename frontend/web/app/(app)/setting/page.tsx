@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { api, getAccessToken } from "@/lib/api";
 import {
   User,
   Lock,
@@ -329,8 +330,64 @@ export default function SettingsPage() {
     "GHIJ-1234-KLMN-5678",
   ]);
 
-  const toggleSetting = (key: keyof typeof settings) => {
-    setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
+  useEffect(() => {
+    if (!getAccessToken()) return;
+    api
+      .get("/settings")
+      .then((res) => {
+        const d = res.data;
+        setSettings((prev) => ({
+          ...prev,
+          twoFactorAuth: Boolean(d.two_factor_auth),
+          loginAlerts: Boolean(d.login_alerts),
+          activityStatus: Boolean(d.activity_status),
+          pushNotifications: Boolean(d.push_notifications),
+          emailNotifications: Boolean(d.email_notifications),
+          messageAlerts: Boolean(d.message_alerts),
+          weeklyDigest: Boolean(d.weekly_digest),
+          autoPlayVideos: Boolean(d.auto_play_videos),
+          restrictedMode: Boolean(d.restricted_mode),
+          soundEffects: Boolean(d.sound_effects),
+          allowMessages: d.allow_messages || "everyone",
+          commentFilter: d.comment_filter || "moderate",
+          ...(d.extra_settings || {}),
+        }));
+        if (d.language) setLanguage(d.language);
+        if (d.theme) setTheme(d.theme);
+        if (d.post_privacy) setPostPrivacy(d.post_privacy);
+        if (d.content_filter) setContentFilter(d.content_filter);
+        if (Array.isArray(d.backup_codes) && d.backup_codes.length) {
+          setBackupCodes(d.backup_codes);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const FIELD_MAP: Record<string, string> = {
+    twoFactorAuth: "two_factor_auth",
+    loginAlerts: "login_alerts",
+    activityStatus: "activity_status",
+    pushNotifications: "push_notifications",
+    emailNotifications: "email_notifications",
+    messageAlerts: "message_alerts",
+    weeklyDigest: "weekly_digest",
+    autoPlayVideos: "auto_play_videos",
+    restrictedMode: "restricted_mode",
+    soundEffects: "sound_effects",
+  };
+
+  const toggleSetting = async (key: keyof typeof settings) => {
+    const nextVal = !settings[key];
+    setSettings((prev) => ({ ...prev, [key]: nextVal }));
+    if (!getAccessToken()) return;
+    try {
+      const apiKey = FIELD_MAP[key as string];
+      if (apiKey) {
+        await api.put("/settings", { [apiKey]: nextVal });
+      } else {
+        await api.put("/settings", { extra_settings: { [key]: nextVal } });
+      }
+    } catch {}
   };
 
   const openModal = (modal: keyof typeof modals) => {

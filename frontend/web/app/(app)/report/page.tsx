@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useRef, ChangeEvent, FormEvent } from "react";
+import React, { useState, useEffect, useRef, ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
+import { api, getAccessToken } from "@/lib/api";
 import {
   AlertTriangle,
   Flag,
@@ -82,40 +83,12 @@ export default function ReportPage() {
   const [attachments, setAttachments] = useState<File[]>([]);
   const [expandedReport, setExpandedReport] = useState<number | null>(null);
   const [showSuccess, setShowSuccess] = useState(false);
-  const [reports, setReports] = useState<ReportItem[]>([
-    {
-      id: 1,
-      type: "Content",
-      status: "Resolved",
-      date: "2024-02-15",
-      message: "Inappropriate image in community post",
-      response:
-        "Thank you for your report. The content has been reviewed and removed as it violates our community guidelines.",
-      priority: "High",
-      attachments: [{ name: "screenshot-1.jpg", size: "2.4 MB" }],
-    },
-    {
-      id: 2,
-      type: "Technical",
-      status: "In Progress",
-      date: "2024-02-18",
-      message: "Video playback not working on Android device",
-      response:
-        "Our technical team is investigating this issue. We'll update you soon.",
-      priority: "Urgent",
-      attachments: [],
-    },
-    {
-      id: 3,
-      type: "Copyright",
-      status: "Pending",
-      date: "2024-02-20",
-      message: "My original photo is being used without permission",
-      response: "",
-      priority: "High",
-      attachments: [{ name: "original-photo.jpg", size: "5.1 MB" }],
-    },
-  ]);
+  const [reports, setReports] = useState<ReportItem[]>([]);
+
+  useEffect(() => {
+    if (!getAccessToken()) return;
+    api.get("/reports").then((r) => setReports(r.data || [])).catch(() => {});
+  }, []);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -195,26 +168,44 @@ export default function ReportPage() {
 
   const currentType = reportTypes[reportType];
 
-  const handleSubmitReport = (e: FormEvent) => {
+  const handleSubmitReport = async (e: FormEvent) => {
     e.preventDefault();
-    const newReport: ReportItem = {
-      id: reports.length + 1,
-      type: (reportType.charAt(0).toUpperCase() + reportType.slice(1)) as any,
-      status: "Pending",
-      date: new Date().toISOString().split("T")[0],
-      message: message,
-      response: "",
-      priority: (priority.charAt(0).toUpperCase() + priority.slice(1)) as any,
-      attachments: attachments.map((file) => ({
-        name: file.name,
-        size: `${(file.size / 1024 / 1024).toFixed(1)} MB`,
-      })),
-    };
-    setReports([newReport, ...reports]);
-    setMessage("");
-    setAttachments([]);
-    setShowSuccess(true);
-    setTimeout(() => setShowSuccess(false), 5000);
+    try {
+      const uploadedAttachments: { name: string; size: string; url?: string }[] = [];
+      for (const file of attachments) {
+        try {
+          const fd = new FormData();
+          fd.append("file", file);
+          const upRes = await api.post("/uploads", fd, {
+            headers: { "Content-Type": "multipart/form-data" },
+          });
+          uploadedAttachments.push({
+            name: file.name,
+            size: `${(file.size / 1024 / 1024).toFixed(1)} MB`,
+            url: upRes.data.url,
+          });
+        } catch {
+          uploadedAttachments.push({
+            name: file.name,
+            size: `${(file.size / 1024 / 1024).toFixed(1)} MB`,
+          });
+        }
+      }
+      const { data } = await api.post("/reports", {
+        report_type: reportType,
+        category: currentType.title,
+        priority,
+        message,
+        attachments: uploadedAttachments,
+      });
+      setReports((prev) => [data, ...prev]);
+      setMessage("");
+      setAttachments([]);
+      setShowSuccess(true);
+      setTimeout(() => setShowSuccess(false), 5000);
+    } catch (err) {
+      console.error("Report submission failed:", err);
+    }
   };
 
   const handleAttachmentChange = (e: ChangeEvent<HTMLInputElement>) => {

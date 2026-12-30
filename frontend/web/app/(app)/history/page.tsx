@@ -1,6 +1,8 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
+import { api, getAccessToken } from "@/lib/api";
+import { WebEmptyState, WebSkeletonList } from "@/components/shared/StateViews";
 import Stats from "@/components/History/Stats";
 import FilterComponent from "@/components/History/Filter";
 import SelectedBox from "@/components/History/selectedBox";
@@ -34,7 +36,21 @@ function History() {
   });
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 8;
-  const historyData = data();
+  const [historyData, setHistoryData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!getAccessToken()) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    api
+      .get("/history")
+      .then((res) => setHistoryData(res.data || []))
+      .catch(() => setHistoryData([]))
+      .finally(() => setLoading(false));
+  }, []);
 
   const filteredHistory = historyData.filter((item) => {
     const matchesType = activeTab === "all" || item.type === activeTab;
@@ -112,14 +128,22 @@ function History() {
   const clearSelected = () => {
     setSelectedItems([]);
   };
-  const deleteSelected = () => {
-    console.log("Deleting items:", selectedItems);
+  const deleteSelected = async () => {
+    try {
+      await api.post("/history/bulk-delete", { ids: selectedItems });
+      setHistoryData((prev) => prev.filter((item) => !selectedItems.includes(item.id)));
+    } catch {}
     setSelectedItems([]);
   };
 
-  const toggleFavorite = (id: any, e: any) => {
+  const toggleFavorite = async (id: any, e: any) => {
     e.stopPropagation();
-    console.log("Toggling favorite for item:", id);
+    try {
+      const { data: res } = await api.post(`/history/${id}/favorite`);
+      setHistoryData((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, isFavorite: res.isFavorite } : item))
+      );
+    } catch {}
   };
 
   const formatDate = (dateString: any) => {
@@ -145,7 +169,13 @@ function History() {
     }
   };
   const downloadHistory = () => {
-    console.log("Downloading history...");
+    const blob = new Blob([JSON.stringify(historyData, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "unify-history.json";
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const goToPage = (page: any) => {
@@ -210,7 +240,9 @@ function History() {
           deleteSelected={deleteSelected}
         />
       )}
-      {filteredHistory.length === 0 && (
+      {loading ? (
+        <WebSkeletonList count={6} variant="grid" />
+      ) : filteredHistory.length === 0 ? (
         <div className="text-center py-16 rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-700">
           <div className="mx-auto h-16 w-16 text-gray-400 dark:text-gray-600 mb-4">
             <Clock size={64} className="mx-auto" />
@@ -229,7 +261,7 @@ function History() {
             </button>
           )}
         </div>
-      )}
+      ) : null}
       {filteredHistory.length > 0 && viewMode === "grid" && (
         <GridFormat
           paginatedHistory={paginatedHistory}

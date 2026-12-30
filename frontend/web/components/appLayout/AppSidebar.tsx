@@ -1,9 +1,10 @@
 "use client";
 
-import React, { memo } from "react";
+import React, { memo, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { api, clearAuthSession, getAccessToken, getStoredUser, StoredUser } from "@/lib/api";
 import {
   User as UserIcon,
   Settings,
@@ -44,8 +45,37 @@ interface SidebarProps {
   isLoggedIn?: boolean;
 }
 
-function Sidebar({ isLoggedIn = true }: SidebarProps) {
+function Sidebar({ isLoggedIn: _propLoggedIn }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [user, setUser] = useState<StoredUser | null>(null);
+  const [followingPeople, setFollowingPeople] = useState<{ id: number; name: string; role: string }[]>([]);
+
+  useEffect(() => {
+    const syncAuth = async () => {
+      const token = getAccessToken();
+      const stored = getStoredUser();
+      if (!token) {
+        setUser(null);
+        setFollowingPeople([]);
+        return;
+      }
+      if (stored) setUser(stored);
+      try {
+        const { data } = await api.get<StoredUser>("/auth/me");
+        setUser(data);
+        const fRes = await api.get(`/users/${data.id}/following`);
+        setFollowingPeople((fRes.data || []).slice(0, 4));
+      } catch {
+        setUser(stored);
+      }
+    };
+    syncAuth();
+    window.addEventListener("unify-auth-change", syncAuth);
+    return () => window.removeEventListener("unify-auth-change", syncAuth);
+  }, []);
+
+  const isLoggedIn = Boolean(user);
 
   const iconColors = {
     primary: "text-gray-600 dark:text-gray-300",
@@ -98,9 +128,16 @@ function Sidebar({ isLoggedIn = true }: SidebarProps) {
       (path === "/" && pathname && /^\/\d+$/.test(pathname))
     );
   };
-  const handleLogout = () => {
-    console.log("Logout clicked");
-    alert("Logged out successfully!");
+  const handleLogout = async () => {
+    try {
+      await api.post("/auth/logout");
+    } catch {
+      // ignore network error on logout
+    } finally {
+      clearAuthSession();
+      setUser(null);
+      router.push("/login");
+    }
   };
   return (
     <div className=" h-screen font-medium overflow-hidden text-nowrap bg-white text-gray-700 dark:text-gray-200 dark:bg-gray-900 flex flex-col border-r sm:border-none border-gray-900">
@@ -115,21 +152,21 @@ function Sidebar({ isLoggedIn = true }: SidebarProps) {
 
       <div className="flex flex-col h-full pb-16 border-r dark:border-opacity-70 border-gray-200 dark:border-gray-900">
         <div className="px-3 py-3">
-          {isLoggedIn ? (
+          {isLoggedIn && user ? (
             <Link
               href="/profile"
               className="bg-linear-to-r border border-gray-300 from-blue-50 to-blue-100 dark:from-gray-800 dark:to-gray-700 cursor-pointer flex items-center gap-3 rounded-lg py-2 px-3 transition-all hover:shadow-sm"
             >
               <div className="w-10 h-10 rounded-full bg-linear-to-r from-blue-500 to-purple-500 flex items-center justify-center text-white font-semibold border-2 border-white dark:border-gray-700 shadow-sm">
-                {demoUser.Firstname[0]}
-                {demoUser.LastName[0]}
+                {(user.first_name?.[0] || "U").toUpperCase()}
+                {(user.last_name?.[0] || "").toUpperCase()}
               </div>
               <div>
                 <h3 className="text-md font-semibold text-gray-800 dark:text-white">
-                  {`${demoUser.Firstname} ${demoUser.LastName}`}
+                  {`${user.first_name} ${user.last_name}`.trim() || user.username}
                 </h3>
                 <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">
-                  Premium Member
+                  {user.is_premium ? "Premium Member" : "Member"}
                 </p>
               </div>
             </Link>
@@ -231,7 +268,7 @@ function Sidebar({ isLoggedIn = true }: SidebarProps) {
                 <div className="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   Following
                 </div>
-                {demoPeople.map((person) => (
+                {followingPeople.map((person) => (
                   <div
                     key={`person-${person.id}`}
                     className="mx-2 my-1 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"

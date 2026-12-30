@@ -1,4 +1,5 @@
-import React, { memo, useState } from "react";
+import React, { memo, useEffect, useState } from "react";
+import { api, getAccessToken } from "@/lib/api";
 import {
   Pencil,
   User,
@@ -40,22 +41,43 @@ const Personalinfo: React.FC<PersonalinfoProps> = memo(
       loadingName: "",
     });
 
-    // Demo form data
     const [formData, setFormData] = useState<FormData>({
-      FirstName: "Alex",
-      LastName: "Chen",
-      Gender: "Male",
-      PhoneNo: "+1 (555) 123-4567",
-      SecondaryEmail: "alex.chen@personal.com",
-      Company: "Tech Corp",
-      Location: "Los Angeles, CA",
-      Role: "Senior Developer & Photographer",
-      About:
-        "📸 Photography enthusiast | ✈️ Travel blogger | 🌿 Nature lover | Building amazing web experiences during the day, capturing moments around the world on weekends. Passionate about creating beautiful things both in code and in photos.",
+      FirstName: "",
+      LastName: "",
+      Gender: "",
+      PhoneNo: "",
+      SecondaryEmail: "",
+      Company: "",
+      Location: "",
+      Role: "",
+      About: "",
     });
 
-    const [tempData] = useState<FormData>(formData);
+    const [tempData, setTempData] = useState<FormData>(formData);
     const [isEditing, setIsEditing] = useState<boolean>(Isedit);
+
+    useEffect(() => {
+      if (!getAccessToken()) return;
+      api
+        .get("/users/me/profile")
+        .then((res) => {
+          const d = res.data;
+          const mapped: FormData = {
+            FirstName: d.first_name || "",
+            LastName: d.last_name || "",
+            Gender: d.gender || "",
+            PhoneNo: d.phone || "",
+            SecondaryEmail: d.secondary_email || "",
+            Company: d.company || "",
+            Location: d.location || "",
+            Role: d.job_role || "",
+            About: d.bio || "",
+          };
+          setFormData(mapped);
+          setTempData(mapped);
+        })
+        .catch(() => {});
+    }, []);
 
     const handleInputChange = (
       e: React.ChangeEvent<
@@ -68,14 +90,26 @@ const Personalinfo: React.FC<PersonalinfoProps> = memo(
 
     const handleSave = async () => {
       setLoading({ loading: true, loadingName: "saving" });
-
-      // Simulate API call
-      setTimeout(() => {
-        setLoading({ loading: false, loadingName: "" });
+      try {
+        await api.put("/users/me/personal-info", {
+          first_name: formData.FirstName,
+          last_name: formData.LastName,
+          gender: formData.Gender,
+          phone: formData.PhoneNo,
+          secondary_email: formData.SecondaryEmail,
+          company: formData.Company,
+          location: formData.Location,
+          job_role: formData.Role,
+          bio: formData.About,
+        });
+        setTempData(formData);
         setIsEditing(false);
         if (setIsedit) setIsedit(false);
-        alert("Profile updated successfully!");
-      }, 1500);
+      } catch (err) {
+        console.error("Failed to update profile:", err);
+      } finally {
+        setLoading({ loading: false, loadingName: "" });
+      }
     };
 
     const handleCancel = () => {

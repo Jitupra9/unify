@@ -15,8 +15,12 @@ import {
   Shield,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { api, setAuthSession } from "@/lib/api";
 
 export default function CleanSignupPage() {
+  const router = useRouter();
+  const [errorMsg, setErrorMsg] = useState("");
   const [formData, setFormData] = useState({
     fullName: "",
     username: "",
@@ -75,28 +79,37 @@ export default function CleanSignupPage() {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setErrorMsg("");
 
-    // Validate passwords match
     if (formData.password !== formData.confirmPassword) {
-      alert("Passwords do not match!");
+      setErrorMsg("Passwords do not match!");
       return;
     }
 
-    // Validate terms agreement
     if (!termsAgreed) {
-      alert("Please agree to the terms and conditions");
+      setErrorMsg("Please agree to the terms and conditions");
       return;
     }
 
     setIsLoading(true);
 
-    // Simulate API call
-    setTimeout(() => {
-      console.log("Signup attempt:", formData);
+    try {
+      const res = await api.post("/auth/register", {
+        full_name: formData.fullName,
+        username: formData.username,
+        email: formData.email,
+        password: formData.password,
+        phone: formData.phone,
+      });
+      setAuthSession(res.data);
+      router.push("/");
+    } catch (err: any) {
+      setErrorMsg(
+        err?.response?.data?.detail || "Registration failed. Please try again."
+      );
+    } finally {
       setIsLoading(false);
-      alert("Account created successfully! Welcome to ConnectHub!");
-      // In real app, you would redirect to dashboard
-    }, 2000);
+    }
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -239,6 +252,11 @@ export default function CleanSignupPage() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
+              {errorMsg && (
+                <div className="p-2.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
+                  {errorMsg}
+                </div>
+              )}
               {/* Step 1: Basic Information */}
               {step === 1 && (
                 <div className="space-y-4">

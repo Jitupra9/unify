@@ -3,7 +3,7 @@ import {
   Search,
   Dot,
 } from "lucide-react";
-import axios from "axios";
+import { api } from "@/lib/api";
 
 interface SearchResult {
   articles: Article[];
@@ -85,18 +85,40 @@ function Suggestions({ searchQuery }: SuggestionsProps) {
       setSearchData({ articles: [], videos: [], users: [], opinions: [] });
       return;
     }
-    
+
     try {
-      const { data } = await axios.get<{
+      const { data } = await api.get<{
         success: boolean;
-        results: SearchResult;
-      }>(
-        `/api/SearchQuery/${encodeURIComponent(query)}`
-      );
+        results: any;
+      }>(`/search/suggestions?q=${encodeURIComponent(query)}`);
 
       if (data.success && data.results) {
         const { articles = [], videos = [], users = [], opinions = [] } = data.results;
-        setSearchData({ articles, videos, users, opinions });
+        setSearchData({
+          articles: articles.map((a: any) => ({
+            title: a.title,
+            description: a.category || "",
+            author: "",
+            date: "",
+            readTime: "",
+          })),
+          videos: videos.map((v: any) => ({
+            title: v.title,
+            description: v.category || "",
+            duration: "",
+            views: "",
+            uploadDate: "",
+          })),
+          users: users.map((u: any) => {
+            const parts = (u.name || "").split(" ");
+            return {
+              Firstname: parts[0] || u.username || "",
+              LastName: parts.slice(1).join(" "),
+              Role: u.role || "Member",
+            };
+          }),
+          opinions,
+        });
       } else {
         setSearchData({ articles: [], videos: [], users: [], opinions: [] });
       }

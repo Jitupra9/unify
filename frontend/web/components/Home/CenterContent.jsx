@@ -1,4 +1,5 @@
 import React from "react";
+import { WebEmptyState, WebSkeletonList } from "@/components/shared/StateViews";
 import {
   Home as HomeIcon,
   Search,
@@ -33,6 +34,7 @@ function CenterContent({
   stories,
   setActiveTab,
   posts,
+  loadingPosts,
   commentVisible,
   commentText,
   setCommentText,
@@ -44,7 +46,22 @@ function CenterContent({
   messages,
   setMessageText,
   handleSendMessage,
+  toggleLike,
+  toggleComment,
+  handleShare,
+  onCreatePost,
 }) {
+  const [composerOpen, setComposerOpen] = React.useState(false);
+  const [newPostText, setNewPostText] = React.useState("");
+  const [newPostType, setNewPostType] = React.useState("text");
+
+  const submitNewPost = async (e) => {
+    e.preventDefault();
+    if (!newPostText.trim() || !onCreatePost) return;
+    await onCreatePost({ content: newPostText, media_type: newPostType });
+    setNewPostText("");
+    setComposerOpen(false);
+  };
   return (
     <div
       style={{ willChange: "transform" }}
@@ -57,10 +74,39 @@ function CenterContent({
               <div className="h-10 w-10 rounded-full bg-blue-500 flex items-center justify-center text-white font-medium">
                 YU
               </div>
-              <button className="flex-1 text-left px-4 py-2 rounded-full dark:bg-gray-800 bg-gray-100 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500">
+              <button
+                onClick={() => setComposerOpen(!composerOpen)}
+                className="flex-1 text-left px-4 py-2 rounded-full dark:bg-gray-800 bg-gray-100 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500"
+              >
                 What's on your mind?
               </button>
             </div>
+            {composerOpen && (
+              <form onSubmit={submitNewPost} className="mt-3 space-y-2">
+                <textarea
+                  value={newPostText}
+                  onChange={(e) => setNewPostText(e.target.value)}
+                  placeholder="Share an update with your community..."
+                  rows={3}
+                  className="w-full p-3 rounded-xl dark:bg-gray-800 bg-gray-50 border dark:border-gray-700 border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setComposerOpen(false)}
+                    className="px-3 py-1.5 text-xs rounded-lg bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 text-xs rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                  >
+                    Post
+                  </button>
+                </div>
+              </form>
+            )}
             <div className="flex justify-between mt-4 pt-3 border-t dark:border-gray-700 border-gray-200">
               <button className="flex items-center space-x-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 px-3 py-1.5 rounded-lg flex-1 justify-center">
                 <Video className="h-5 w-5 text-red-500" />
@@ -168,7 +214,15 @@ function CenterContent({
             </div>
           </div>
 
-          {posts.map((post) => (
+          {loadingPosts ? (
+            <WebSkeletonList count={3} />
+          ) : posts.length === 0 ? (
+            <WebEmptyState
+              title="No posts yet"
+              description="No content available in this feed right now. Create a post to get started!"
+            />
+          ) : (
+            posts.map((post) => (
             <div
               key={post.id}
               className="dark:bg-gray-900 bg-white rounded-xl shadow overflow-hidden"
@@ -258,7 +312,10 @@ function CenterContent({
                   <span>Comment</span>
                 </button>
                 <div className="relative">
-                  <button className="flex items-center justify-center space-x-2 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-500 w-full">
+                  <button
+                    onClick={() => handleShare && handleShare(post.id)}
+                    className="flex items-center justify-center space-x-2 py-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded text-gray-500 w-full"
+                  >
                     <Share2 className="h-5 w-5" />
                     <span>Share</span>
                   </button>
@@ -323,7 +380,8 @@ function CenterContent({
                 </div>
               )}
             </div>
-          ))}
+          ))
+          )}
         </>
       ) : (
         <div className="dark:bg-gray-900 bg-white rounded-xl shadow overflow-hidden">

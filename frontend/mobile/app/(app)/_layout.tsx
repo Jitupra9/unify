@@ -86,7 +86,7 @@ export default function AppLayout() {
           options={{
             title: item.label,
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name={item.icon} size={size} color={color} />
+              <Ionicons name={item.icon} size={size} color={color as any} />
             ),
           }}
         />

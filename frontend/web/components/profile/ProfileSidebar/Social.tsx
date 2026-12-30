@@ -1,4 +1,5 @@
-import React, { memo, ReactElement, useState } from "react";
+import React, { memo, ReactElement, useEffect, useState } from "react";
+import { api, getAccessToken } from "@/lib/api";
 import {
   Share2,
   Github,
@@ -30,33 +31,12 @@ const socialIcons: Record<string, ReactElement> = {
 };
 
 function Social() {
-  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([
-    {
-      key: "github",
-      platform: "GitHub",
-      url: "https://github.com/alexchen",
-    },
-    {
-      key: "twitter",
-      platform: "Twitter",
-      url: "https://twitter.com/alexchen",
-    },
-    {
-      key: "linkedin",
-      platform: "LinkedIn",
-      url: "https://linkedin.com/in/alexchen",
-    },
-    {
-      key: "instagram",
-      platform: "Instagram",
-      url: "https://instagram.com/alex.chen",
-    },
-    {
-      key: "portfolio",
-      platform: "Portfolio",
-      url: "https://alexchen.photos",
-    },
-  ]);
+  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
+
+  useEffect(() => {
+    if (!getAccessToken()) return;
+    api.get("/users/me/profile").then((r) => setSocialLinks(r.data?.social_links || [])).catch(() => {});
+  }, []);
 
   const [showAddInput, setShowAddInput] = useState(false);
   const [newPlatform, setNewPlatform] = useState("github");

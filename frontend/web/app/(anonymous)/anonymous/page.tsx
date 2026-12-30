@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { api } from "@/lib/api";
 
 import {
   Video,
@@ -127,61 +128,59 @@ const AnonymousVideoChat: React.FC = () => {
   }, []);
 
   // Generate one-time link
-  const generateOneTimeLink = () => {
-    const id = Math.random().toString(36).substring(2, 10);
-    const link = `${window.location.origin}/call/${id}`;
-    setRoomLink(link);
-    setRoomId(id);
-    setActiveLinks((prev) => [...prev, link]);
-    navigator.clipboard.writeText(link);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-    addSystemMessage(`✨ One-time link created: ${link}`);
-    addSystemMessage("Share this link with someone to connect");
+  const generateOneTimeLink = async () => {
+    try {
+      const { data } = await api.post(`/anonymous/rooms?anon_user_id=${encodeURIComponent(currentUser.id)}`);
+      const id = data.room_code;
+      const link = `${window.location.origin}/call/${id}`;
+      setRoomLink(link);
+      setRoomId(id);
+      setActiveLinks((prev) => [...prev, link]);
+      navigator.clipboard?.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+      addSystemMessage(`✨ One-time link created: ${link}`);
+      addSystemMessage("Share this link with someone to connect");
+    } catch {}
   };
 
   // Join via link
-  const joinViaLink = () => {
+  const joinViaLink = async () => {
     if (!enteredLink.trim()) return;
-
     setIsJoining(true);
     setIsConnecting(true);
 
-    // Extract room ID from link
-    const match = enteredLink.match(/\/call\/([a-z0-9]+)/);
-    const extractedId = match ? match[1] : enteredLink;
+    const match = enteredLink.match(/\/call\/([a-z0-9]+)/i);
+    const extractedId = match ? match[1] : enteredLink.trim();
 
-    setRoomId(extractedId);
-
-    // Simulate connection
-    setTimeout(() => {
-      setIsJoining(false);
-      setIsConnecting(false);
+    try {
+      const { data } = await api.post("/anonymous/rooms/join", { room_code: extractedId });
+      setRoomId(data.room_code);
       setIsConnected(true);
       setCallDuration(0);
       setShowLinkInput(false);
       setEnteredLink("");
-      addSystemMessage(`🔗 Connected via link`);
-      addSystemMessage("💬 You are now in an anonymous chat");
-    }, 2000);
+      const msgs = await api.get(`/anonymous/rooms/${data.room_code}/messages`);
+      setMessages((msgs.data || []).map((m: any) => ({ ...m, timestamp: new Date(m.timestamp) })));
+    } catch {} finally {
+      setIsJoining(false);
+      setIsConnecting(false);
+    }
   };
 
   // Find random match
-  const findRandomMatch = () => {
+  const findRandomMatch = async () => {
     setIsConnecting(true);
-    setTimeout(() => {
-      setIsConnecting(false);
+    try {
+      const { data } = await api.post(`/anonymous/match?anon_user_id=${encodeURIComponent(currentUser.id)}`);
+      setRoomId(data.room_code);
       setIsConnected(true);
       setCallDuration(0);
-      addSystemMessage(`🔗 Connected with a random stranger`);
-      addSystemMessage("💬 Say hello and start chatting!");
-
-      // Simulate typing
-      setTimeout(() => {
-        setIsTyping(true);
-        setTimeout(() => setIsTyping(false), 3000);
-      }, 2000);
-    }, 2000);
+      const msgs = await api.get(`/anonymous/rooms/${data.room_code}/messages`);
+      setMessages((msgs.data || []).map((m: any) => ({ ...m, timestamp: new Date(m.timestamp) })));
+    } catch {} finally {
+      setIsConnecting(false);
+    }
   };
 
   // Add system message
@@ -198,31 +197,35 @@ const AnonymousVideoChat: React.FC = () => {
   };
 
   // Send message
-  const sendMessage = () => {
+  const sendMessage = async () => {
     if (!newMessage.trim()) return;
-    const message: Message = {
-      id: Date.now().toString(),
-      userId: currentUser.id,
-      userName: currentUser.name,
-      content: newMessage,
-      timestamp: new Date(),
-      type: "text",
-    };
-    setMessages((prev) => [...prev, message]);
-    setNewMessage("");
+    const activeRoom = roomId || "lobby";
+    try {
+      const { data } = await api.post(`/anonymous/rooms/${activeRoom}/messages`, {
+        room_code: activeRoom,
+        anon_user_id: currentUser.id,
+        anon_name: currentUser.name,
+        content: newMessage,
+        msg_type: "text",
+      });
+      setMessages((prev) => [...prev, { ...data, timestamp: new Date(data.timestamp) }]);
+      setNewMessage("");
+    } catch {}
   };
 
   // Send emoji
-  const sendEmoji = (emoji: string) => {
-    const message: Message = {
-      id: Date.now().toString(),
-      userId: currentUser.id,
-      userName: currentUser.name,
-      content: emoji,
-      timestamp: new Date(),
-      type: "emoji",
-    };
-    setMessages((prev) => [...prev, message]);
+  const sendEmoji = async (emoji: string) => {
+    const activeRoom = roomId || "lobby";
+    try {
+      const { data } = await api.post(`/anonymous/rooms/${activeRoom}/messages`, {
+        room_code: activeRoom,
+        anon_user_id: currentUser.id,
+        anon_name: currentUser.name,
+        content: emoji,
+        msg_type: "emoji",
+      });
+      setMessages((prev) => [...prev, { ...data, timestamp: new Date(data.timestamp) }]);
+    } catch {}
     setShowEmojiPicker(false);
   };
   const handleReturn = () => {
